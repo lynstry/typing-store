@@ -1,0 +1,20 @@
+/* Reusable component classes. Kept in the components layer so plain utilities can still override them. */
+@layer components {
+  .surface {
+    @apply rounded-3xl border border-border bg-card/40;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-foreground font-bold tracking-tight text-background;
+    @apply transition-all duration-200 hover:bg-foreground/85 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .icon-button {
+    @apply inline-flex items-center justify-center rounded-lg transition-colors hover:bg-muted/60 disabled:opacity-50;
+  }
+
+  .field-input {
+    @apply w-full rounded-xl border border-border bg-card p-4 transition-all;
+    @apply focus:outline-none focus:ring-2 focus:ring-ring/40 aria-invalid:border-destructive;
+  }
+}

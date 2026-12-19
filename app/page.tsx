@@ -1,107 +1,60 @@
-import { client } from "@/src/lib/apollo-client";
-import { GET_PRODUCTS } from "@/src/lib/queries";
-import { ProductCard } from "@/components/product-card";
-import { gql } from "@apollo/client";
-import GradientText from "@/components/GradientText";
+import { getProducts } from "@/lib/api/products"
+import { isApiError } from "@/lib/api/errors"
+import type { Paginated, Product } from "@/types"
+import { CatalogHero } from "@/components/catalog/catalog-hero"
+import { CatalogMessage, ProductGrid } from "@/components/catalog/product-grid"
+import { Pagination } from "@/components/catalog/pagination"
+import { ProductCard } from "@/components/catalog/product-card"
 
-interface WCProduct {
-  id: string;
-  databaseId: number;
-  name: string;
-  price?: string;
-  image?: {
-    sourceUrl: string;
-  };
+// Cards per row on the widest breakpoint; their images are above the fold.
+const FIRST_ROW = 4
+
+interface HomeProps {
+  searchParams: Promise<{ search?: string; page?: string }>
 }
 
-async function getProducts(search?: string) {
+async function loadCatalog(search: string | undefined, page: number): Promise<Paginated<Product> | null> {
   try {
-    const { data } = await client.query<{ products: { nodes: WCProduct[] } }>({
-      query: gql(GET_PRODUCTS),
-      variables: { search: search || null },
-      fetchPolicy: "no-cache"
-    });
-    return data?.products?.nodes || [];
+    return await getProducts({ search, page })
   } catch (error) {
-    console.error("Error fetching products:", error);
-    return [];
+    if (!isApiError(error) || !error.isUnavailable) throw error
+    console.error("Catalog unavailable:", error.message)
+    return null
   }
 }
 
-export default async function Home({
-  searchParams,
-}: {
-  searchParams: Promise<{ search?: string }>;
-}) {
-  const { search } = await searchParams;
-  const products = await getProducts(search);
+export default async function Home({ searchParams }: HomeProps) {
+  const { search, page: pageParam } = await searchParams
+  const page = Math.max(1, Number.parseInt(pageParam ?? "1", 10) || 1)
+  const catalog = await loadCatalog(search, page)
+
+  const subtitle =
+    catalog && search
+      ? `Found ${catalog.total} product${catalog.total === 1 ? "" : "s"}`
+      : "Best budget gear for your setup."
 
   return (
-    <main className="min-h-screen bg-transparent pt-20">
-      <div className="container mx-auto py-12 px-4">
-        <div className="flex flex-col items-center gap-2 mb-12">
-          <GradientText
-            className="text-6xl font-bold tracking-tight text-center py-2"
-            colors={["#ffbb29","#f16fc8","#3d0cdf"]}
-            animationSpeed={6}
-            showBorder={false}
-          >
-            {search ? `Results for "${search}"` : "Typing Store"}
-          </GradientText>
-          <p className="text-muted-foreground text-center text-xl mt-4">
-            {search 
-              ? `Found ${products.length} product${products.length === 1 ? "" : "s"}` 
-              : "Best budget gear for your setup."}
-          </p>
-        </div>
-        
-        {products.length === 0 ? (
-          <div className="text-center py-32 rounded-3xl border-2 border-dashed border-white/5 bg-white/[0.02]">
-            <p className="text-xl text-muted-foreground">
-              {search 
-                ? "No products match your search. Try different keywords." 
-                : "No products found. Check your WooCommerce connection."}
-            </p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-            {products.map((product: WCProduct) => {
-              // Extract numeric value from price string (e.g., "₴1,200.00" or "100,00")
-              // 1. Remove currency symbols and spaces
-              // 2. Identify if it's a comma-decimal format or dot-decimal
-              const rawPrice = product.price || "0";
-              const cleanPrice = rawPrice.replace(/[^\d.,]/g, "");
-              
-              let parsedPrice = 0;
-              if (cleanPrice.includes(",") && cleanPrice.includes(".")) {
-                // Thousands separator present, remove it
-                if (cleanPrice.indexOf(",") > cleanPrice.indexOf(".")) {
-                  // Format like 1.234,56
-                  parsedPrice = parseFloat(cleanPrice.replace(/\./g, "").replace(",", "."));
-                } else {
-                  // Format like 1,234.56
-                  parsedPrice = parseFloat(cleanPrice.replace(/,/g, ""));
-                }
-              } else if (cleanPrice.includes(",")) {
-                // Comma only, likely decimal: 100,00 -> 100.00
-                parsedPrice = parseFloat(cleanPrice.replace(",", "."));
-              } else {
-                parsedPrice = parseFloat(cleanPrice);
-              }
+    <main className="min-h-screen pt-20">
+      <div className="container mx-auto px-4 py-12">
+        <CatalogHero title={search ? `Results for "${search}"` : "Typing Store"} subtitle={subtitle} />
 
-              return (
-                <ProductCard key={product.id} product={{
-                  id: product.databaseId.toString(),
-                  name: product.name,
-                  price: parsedPrice,
-                  image: product.image?.sourceUrl || "/placeholder.svg",
-                  category: "All"
-                }} />
-              );
-            })}
-          </div>
+        {!catalog ? (
+          <CatalogMessage>The catalog is temporarily unavailable. Please try again later.</CatalogMessage>
+        ) : catalog.items.length === 0 ? (
+          <CatalogMessage>
+            {search ? "No products match your search. Try different keywords." : "No products yet."}
+          </CatalogMessage>
+        ) : (
+          <>
+            <ProductGrid>
+              {catalog.items.map((product, index) => (
+                <ProductCard key={product.id} product={product} eagerImage={index < FIRST_ROW} />
+              ))}
+            </ProductGrid>
+            <Pagination page={catalog.page} lastPage={catalog.lastPage} search={search} />
+          </>
         )}
       </div>
     </main>
-  );
+  )
 }

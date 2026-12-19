@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Typing Store — storefront
 
-## Getting Started
+Next.js 16 (App Router) storefront for a budget keyboard/gear shop. It talks to a REST backend
+(Laravel, planned) described in [docs/api-contract.md](docs/api-contract.md).
+Without a backend the app still runs: the catalog shows "temporarily unavailable" and the cart is empty.
 
-First, run the development server:
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # set API_URL to the Laravel origin
+npm install
+npm run dev                  # http://localhost:3000
+npm test                     # Vitest
+npm run lint
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Requires Node.js 20.9+.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How it fits together
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+Browser ──► Next.js server ──REST (JSON)──► Laravel /api/v1
+            ├─ Server Components: catalog, current cart (for SSR)
+            └─ Server Actions: cart changes, checkout
+```
 
-## Learn More
+- The browser never calls the backend directly; `API_URL` is server-only.
+- The cart lives on the backend. Its token is kept in an httpOnly `cart_token` cookie and sent as
+  `X-Cart-Token`, so the cart renders on the server (no empty-cart flash) and JS can't read the token.
+- Checkout sends no items or prices: the backend builds the order from the cart. An `Idempotency-Key`
+  per checkout page view prevents duplicate orders.
 
-To learn more about Next.js, take a look at the following resources:
+## Layout
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Path | What |
+|---|---|
+| `app/` | Routes. `api/revalidate` lets the backend drop the catalog cache. |
+| `components/{cart,catalog,checkout,layout,ui}` | UI by feature |
+| `lib/api/` | REST client (`http.ts`), wire types (`dto.ts`), mappers, one module per resource |
+| `lib/actions/` | Server Actions (validate input, call the API, manage the cart cookie) |
+| `types/` | Domain models used by the UI |
+| `styles/` | Global CSS, design tokens, reusable component classes, background |
+| `tests/` | Vitest: API client, actions, route handler, components |

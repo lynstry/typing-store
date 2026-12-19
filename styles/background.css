@@ -1,0 +1,23 @@
+/*
+ * Static stand-in for the old WebGL light pillar: a tilted purple-to-yellow glow drawn once by CSS.
+ * It lives on a fixed pseudo-element rather than `background-attachment: fixed`,
+ * which forces a repaint on every scroll in mobile browsers.
+ */
+@layer components {
+  .app-background {
+    background-color: #000;
+  }
+
+  .app-background::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 22% 55% at 58% 22%, color-mix(in oklab, var(--color-brand-glow-top) 32%, transparent), transparent 70%),
+      radial-gradient(ellipse 20% 45% at 44% 82%, color-mix(in oklab, var(--color-brand-glow-bottom) 14%, transparent), transparent 70%),
+      radial-gradient(ellipse 60% 40% at 50% 50%, color-mix(in oklab, var(--color-brand-glow-top) 8%, transparent), transparent 80%);
+    transform: rotate(-25deg) scale(1.6);
+  }
+}
